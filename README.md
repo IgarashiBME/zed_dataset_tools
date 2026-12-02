@@ -195,6 +195,7 @@ Real SVO2 extraction requires access to the NVIDIA GPU through the ZED SDK.
 
 ## Documentation
 
+- [SVO2 to MP4 video export](docs/svo_to_video.md)
 - [Extractor usage](docs/svo2_extractor_usage.md)
 - [Extractor design](docs/svo2_extractor_design.md)
 - [Dataset review and preparation](docs/dataset_preparation.md)
