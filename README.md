@@ -108,6 +108,22 @@ python3 scripts/svo_extract.py verify \
   20260611-12Ehime/20260611_104824_exports/500images_v1
 ```
 
+Copy synchronized Left, Right, Depth, and Depth Preview files for a list of
+already-exported frame numbers:
+
+```bash
+python3 scripts/select_exported_frames.py \
+  ../source_images/20260707_120532_robot_exports/10000images_v1 \
+  frames.txt \
+  ../selected_frames
+```
+
+Write one `actual_frame_index` or inclusive range such as `001000-003000` per line
+in `frames.txt`. A range selects the already-exported frames that fall within it;
+it does not extract every source-video frame. Image IDs are also accepted; use
+`--key image-id` when specifying them explicitly. The command creates a filtered
+`manifest.csv` and refuses to overwrite an existing output directory.
+
 Prepare and review a dataset after extraction:
 
 ```bash
