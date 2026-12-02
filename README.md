@@ -24,6 +24,8 @@ The current implementation samples selected frames from SVO2 recordings and expo
 - On-demand 16-bit depth colormaps with distance range and gamma controls
 - Local YOLO-seg annotator with add/site/status filters, line or curve ridge boundaries,
   and an optional two-point angled far-end boundary
+- Successor multi-class YOLO-seg annotator for ridge, person, obstacle, and multiple
+  instances per image
 
 ## Requirements
 
@@ -161,6 +163,14 @@ python3 scripts/dataset_annotator.py \
   ../dataset_field_bund/data0001_20260611-12_ehime
 ```
 
+For new annotation work, use the successor tool, which also supports nakaaze-only
+images as well as multiple people and obstacles:
+
+```bash
+python3 scripts/multiclass_seg_annotator.py \
+  ../dataset_field_bund/data0001_20260611-12_ehime
+```
+
 The annotator keeps images and the build manifest read-only. It writes labels under
 `labels/siteXX_addNNN/` and editable control-point state under
 `metadata/annotation_state/`.
@@ -190,6 +200,7 @@ Real SVO2 extraction requires access to the NVIDIA GPU through the ZED SDK.
 - [Dataset review and preparation](docs/dataset_preparation.md)
 - [Completed dataset viewer](docs/dataset_viewer.md)
 - [YOLO-seg annotation tool](docs/dataset_annotation.md)
+- [Multi-class YOLO-seg annotation tool](docs/multiclass_annotation.md)
 
 ## Repository safety
 
