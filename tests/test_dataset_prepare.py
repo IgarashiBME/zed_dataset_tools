@@ -214,6 +214,76 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertEqual(verified, 6)
         self.assertEqual(errors, [])
 
+    def test_exclude_sites_skips_short_site_without_replanning(self):
+        self.add_session("20260611_100000", [1, 2, 3])
+        self.add_session("20260611_110000", [1])
+        self.add_session("20260611_120000", [1, 2, 3])
+        dataset_prepare.plan_review(self.config)
+        candidates, _ = dataset_prepare.read_review_workspace(self.config)
+        for candidate in candidates:
+            dataset_prepare.update_review(
+                self.config, candidate["image_id"], "keep", "", "", "tester"
+            )
+        with self.assertRaises(dataset_prepare.DatasetError):
+            dataset_prepare.create_selection(self.config)
+
+        unknown_config = dataset_prepare.deep_merge(
+            self.config, {"selection": {"exclude_sites": ["site09"]}}
+        )
+        with self.assertRaises(dataset_prepare.DatasetError):
+            dataset_prepare.create_selection(unknown_config)
+
+        excluded_config = dataset_prepare.deep_merge(
+            self.config, {"selection": {"exclude_sites": ["site02"]}}
+        )
+        dataset_prepare.validate_config(excluded_config)
+        selections = dataset_prepare.create_selection(excluded_config)
+        self.assertEqual({row["site_id"] for row in selections}, {"site01", "site03"})
+
+        destination, count = dataset_prepare.build_dataset(excluded_config)
+        self.assertEqual(count, 6)
+        large = dataset_prepare.load_yaml(destination / "yaml" / "dataset_n003.yaml")
+        self.assertEqual(
+            large["train"],
+            [
+                "images/site01_add001", "images/site01_add002",
+                "images/site03_add001", "images/site03_add002",
+            ],
+        )
+        site_rows = dataset_prepare.read_csv(
+            destination / "metadata" / "site_map.csv", dataset_prepare.SITE_MAP_FIELDS
+        )
+        self.assertEqual([row["site_id"] for row in site_rows], ["site01", "site03"])
+        _, reviews = dataset_prepare.read_review_workspace(self.config)
+        self.assertEqual(len(reviews), 7)
+        verified, errors = dataset_prepare.verify_dataset(destination)
+        self.assertEqual(verified, 6)
+        self.assertEqual(errors, [])
+
+    def test_build_rejects_selection_containing_excluded_site(self):
+        self.add_session("20260611_100000", [1, 2, 3])
+        self.add_session("20260611_110000", [1, 2, 3])
+        dataset_prepare.plan_review(self.config)
+        candidates, _ = dataset_prepare.read_review_workspace(self.config)
+        for candidate in candidates:
+            dataset_prepare.update_review(
+                self.config, candidate["image_id"], "keep", "", "", "tester"
+            )
+        dataset_prepare.create_selection(self.config)
+        excluded_config = dataset_prepare.deep_merge(
+            self.config, {"selection": {"exclude_sites": ["site02"]}}
+        )
+        with self.assertRaisesRegex(dataset_prepare.DatasetError, "select --overwrite"):
+            dataset_prepare.build_dataset(excluded_config)
+
+    def test_exclude_sites_requires_site_ids(self):
+        for value in (["3"], "site03", ["site03", "site03"]):
+            config = dataset_prepare.deep_merge(
+                self.config, {"selection": {"exclude_sites": value}}
+            )
+            with self.assertRaises(dataset_prepare.DatasetError):
+                dataset_prepare.validate_config(config)
+
     def test_reject_defaults_to_other_and_does_not_count_as_keep(self):
         self.add_session("20260611_100000", [1, 2, 3])
         dataset_prepare.plan_review(self.config)

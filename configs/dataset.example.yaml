@@ -14,6 +14,8 @@ selection:
   scope: per_session
   increments: [10, 30, 60, 100]
   seed: 603
+  # 使わないsiteをsite IDで指定する（例: [site03, site07]）。変更後はselect --overwriteを再実行する。
+  exclude_sites: []
 
 materialize:
   # 同一ファイルシステムでは容量を節約し、失敗時はcopyへフォールバックする。

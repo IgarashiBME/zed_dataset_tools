@@ -99,6 +99,7 @@ selection:
   scope: per_session
   increments: [10, 30, 60, 100]
   seed: 42
+  exclude_sites: []
 
 review:
   import_from: ../20260611-12Ehime_datasets/review
@@ -177,6 +178,22 @@ python3 scripts/dataset_prepare.py select \
   --config configs/dataset.example.yaml \
   --overwrite
 ```
+
+#### 一部のsiteを除外する
+
+Keepが不足するsiteや使わないsiteは、`selection.exclude_sites`にsite IDを指定して除外できる。site IDはレビュー画面のSessionフィルターや`status`の表示と同じものを使う。
+
+```yaml
+selection:
+  exclude_sites: [site03, site07]
+```
+
+設定後に`select --overwrite`、`build`を実行する。`plan`やレビューのやり直しは不要で、`review.csv`と`site_map.csv`は変更しない。
+
+- 除外siteは`select`の200枚チェックと`status`の達成数から外れる。
+- 完成データセットのsite番号は元の番号を維持するため欠番になる（例：`site01`、`site02`、`site04`）。`metadata/site_map.csv`には使用したsiteだけを記録する。
+- 存在しないsite IDを指定するとエラーになる。
+- `exclude_sites`を変更した後に`select --overwrite`を実行せずに`build`すると、selection.csvとの不一致としてエラーになる。
 
 ### 5. データセット構築
 

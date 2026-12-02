@@ -43,6 +43,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "scope": "per_session",
         "increments": [10, 30, 60, 100],
         "seed": 42,
+        "exclude_sites": [],
     },
     "materialize": {
         "mode": "hardlink",
@@ -188,6 +189,15 @@ def validate_config(config: dict[str, Any]) -> None:
         raise DatasetError("selection.incrementsはすべて1以上にしてください")
     if len(set(increment_values)) != len(increments):
         raise DatasetError("selection.incrementsに重複があります")
+    exclude_sites = config["selection"].get("exclude_sites")
+    if exclude_sites is None:
+        config["selection"]["exclude_sites"] = exclude_sites = []
+    if not isinstance(exclude_sites, list) or not all(
+        isinstance(value, str) and re.fullmatch(r"site\d+", value) for value in exclude_sites
+    ):
+        raise DatasetError("selection.exclude_sitesにはsite01形式のsite IDのリストを指定してください")
+    if len(set(exclude_sites)) != len(exclude_sites):
+        raise DatasetError("selection.exclude_sitesに重複があります")
     modalities = config["input"]["required_modalities"]
     if not isinstance(modalities, list) or "left" not in modalities:
         raise DatasetError("input.required_modalitiesにはleftが必要です")
@@ -554,12 +564,24 @@ def update_review(
     return updated
 
 
+def excluded_site_ids(config: dict[str, Any], known_site_ids: Iterable[str]) -> set[str]:
+    excluded = set(config["selection"]["exclude_sites"])
+    unknown = excluded - set(known_site_ids)
+    if unknown:
+        raise DatasetError(f"selection.exclude_sitesに存在しないsiteがあります: {sorted(unknown)}")
+    return excluded
+
+
 def create_selection(config: dict[str, Any], overwrite: bool = False) -> list[dict[str, str]]:
     directory = review_dir(config)
     selection_path = directory / "selection.csv"
     if selection_path.exists() and not overwrite:
         raise DatasetError(f"既存の選択結果があります: {selection_path}")
     candidates, reviews = read_review_workspace(config)
+    excluded = excluded_site_ids(config, (row["site_id"] for row in candidates))
+    candidates = [row for row in candidates if row["site_id"] not in excluded]
+    if not candidates:
+        raise DatasetError("selection.exclude_sitesですべてのsiteが除外されています")
     decisions = {row["image_id"]: row["decision"] for row in reviews}
     increments = [int(value) for value in config["selection"]["increments"]]
     required_per_session = sum(increments)
@@ -717,6 +739,12 @@ def build_dataset(config: dict[str, Any]) -> tuple[Path, int]:
         raise DatasetError("site_map.csvがありません。planを再実行してください")
     selections = read_csv(selection_path, SELECTION_FIELDS)
     site_rows = read_csv(site_map_path, SITE_MAP_FIELDS)
+    excluded = excluded_site_ids(config, (row["site_id"] for row in site_rows))
+    site_rows = [row for row in site_rows if row["site_id"] not in excluded]
+    if any(row["site_id"] in excluded for row in selections):
+        raise DatasetError(
+            "selection.csvに除外siteが含まれています。select --overwriteを再実行してください"
+        )
     candidate_by_id = {row["image_id"]: row for row in candidates}
     decision_by_id = {row["image_id"]: row["decision"] for row in reviews}
     site_by_session = {row["session_id"]: row["site_id"] for row in site_rows}
@@ -1152,14 +1180,21 @@ def command_status(args: argparse.Namespace) -> int:
     candidates, reviews = read_review_workspace(config)
     counts = review_counts(reviews)
     target = sum(int(value) for value in config["selection"]["increments"])
-    keep_by_session = session_keep_counts(candidates, reviews)
     site_by_session = {row["session_id"]: row["site_id"] for row in candidates}
+    excluded = excluded_site_ids(config, site_by_session.values())
+    keep_by_session = {
+        session: count
+        for session, count in session_keep_counts(candidates, reviews).items()
+        if site_by_session[session] not in excluded
+    }
     achieved = sum(count >= target for count in keep_by_session.values())
     print(
         f"候補={len(candidates)}, セッション={len(keep_by_session)}, "
         f"各セッション目標keep={target}, 達成={achieved}/{len(keep_by_session)}"
     )
     print(", ".join(f"{key}={value}" for key, value in counts.items()))
+    if excluded:
+        print(f"除外site: {', '.join(sorted(excluded, key=lambda value: int(value[4:])))}")
     shortages = [(session, count) for session, count in keep_by_session.items() if count < target]
     if shortages:
         print("未達セッション:")
